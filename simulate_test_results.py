@@ -4,7 +4,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent
 
 # Demo configuration
-START_STATUS = "AUTO"
+START_STATUS = "PASSED"
 
 # Load all exported test runs
 with (BASE_DIR / "test_runs.json").open(
