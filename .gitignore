@@ -1,0 +1,11 @@
+.idea/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+test-results/
+credentials.json
+jama_auth.json
+test_runs.json
+execution_results.json
