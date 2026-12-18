@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -8,6 +9,14 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
+    }
+
+    parameters {
+        booleanParam(
+            name: 'DEMO_MODE',
+            defaultValue: false,
+            description: 'Enable manual confirmation between demo stages'
+        )
     }
 
     environment {
@@ -22,21 +31,43 @@ pipeline {
             }
         }
 
-        stage('Export Jama Test Runs') {
+        stage('Detect & Synchronize') {
+            steps {
+                bat '"%PYTHON%" -u synchronize_jama_testruns.py'
+
+                script {
+                    if (params.DEMO_MODE) {
+                        input(
+                            message: 'Test Runs synchronized. Review NOT_RUN status in Jama.',
+                            ok: 'Start Automated Tests'
+                        )
+                    }
+                }
+            }
+        }
+
+        stage('Execute Automated Tests') {
             steps {
                 bat '"%PYTHON%" -u export_jama_testruns.py'
-            }
-        }
-
-        stage('Simulate Test Results') {
-            steps {
                 bat '"%PYTHON%" -u simulate_test_results.py'
+                bat '"%PYTHON%" -u publish_jama_results.py'
+
+                script {
+                    if (params.DEMO_MODE) {
+                        input(
+                            message: 'Tests are in progress. Review INPROGRESS status in Jama.',
+                            ok: 'Complete Tests'
+                        )
+                    } else {
+                        sleep time: 30, unit: 'SECONDS'
+                    }
+                }
             }
         }
 
-        stage('Publish Results to Jama') {
+        stage('Publish Verification Results') {
             steps {
-                bat '"%PYTHON%" -u publish_jama_results.py'
+                bat '"%PYTHON%" -u complete_jama_testruns.py'
             }
         }
     }
@@ -48,3 +79,4 @@ pipeline {
         }
     }
 }
+
