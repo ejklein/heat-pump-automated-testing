@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     triggers {
-        cron('0 7 * * *')
+        cron('TZ=Europe/Berlin\n0 10 * * *')
         pollSCM('H/5 * * * *')
     }
 
