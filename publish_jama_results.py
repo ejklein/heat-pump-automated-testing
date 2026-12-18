@@ -1,3 +1,4 @@
+
 import requests
 import json
 from pathlib import Path
@@ -45,6 +46,9 @@ with (BASE_DIR / "execution_results.json").open(
 ) as file:
     execution_results = json.load(file)
 
+if not execution_results:
+    print("No test runs requiring execution.")
+
 # Process all executed test runs
 for execution in execution_results:
 
@@ -63,6 +67,14 @@ for execution in execution_results:
     response.raise_for_status()
     fields = response.json()["data"]["fields"]
 
+    # Protect test runs that are no longer NOT_RUN
+    if fields["testRunStatus"] != "NOT_RUN":
+        print(
+            f"Skipping Test Run {run_id}: "
+            f"Current status is {fields['testRunStatus']}"
+        )
+        continue
+
     # Validate test case mapping
     if fields["testCase"] != execution["test_case_id"]:
         raise ValueError(f"Test Case mismatch for {run_id}")
@@ -79,23 +91,56 @@ for execution in execution_results:
         raise ValueError(f"Incomplete step mapping for {run_id}")
 
     # Apply execution results
-    for result in execution["steps"]:
-
-        index = result["step_index"]
-        status = result["status"]
-
-        if status not in ("PASSED", "FAILED"):
-            raise ValueError(f"Unsupported status: {status}")
-
-        steps[index]["status"] = status
-
-        print(f"Step {index + 1}: {status}")
-
-    payload = {
-        "fields": {
-            "testRunSteps": steps
-        }
+    statuses = {
+        result["status"]
+        for result in execution["steps"]
     }
+
+    if statuses == {"INPROGRESS"}:
+
+        # At least two steps are required for this simulation
+        if len(steps) < 2:
+            raise ValueError(
+                f"Cannot simulate INPROGRESS for Test Run "
+                f"{run_id} with fewer than two steps."
+            )
+
+        # Simulate partial test execution
+        steps[0]["status"] = "PASSED"
+
+        for step in steps[1:]:
+            step["status"] = "NOT_RUN"
+
+        payload = {
+            "fields": {
+                "testRunSteps": steps
+            }
+        }
+
+        print("Simulating partial test execution.")
+
+        for index, step in enumerate(steps):
+            print(f"Step {index + 1}: {step['status']}")
+
+    else:
+        for result in execution["steps"]:
+
+            index = result["step_index"]
+            status = result["status"]
+
+            if status not in ("PASSED", "FAILED"):
+                raise ValueError(f"Unsupported status: {status}")
+
+            steps[index]["status"] = status
+
+            print(f"Step {index + 1}: {status}")
+
+        payload = {
+            "fields": {
+                "testRunSteps": steps
+            }
+        }
+
     # Preview or publish results
     if DRY_RUN:
         print("DRY RUN - no data modified.")
@@ -124,13 +169,24 @@ for execution in execution_results:
     verification.raise_for_status()
     updated_fields = verification.json()["data"]["fields"]
 
-    for result in execution["steps"]:
-        index = result["step_index"]
+    print(f"Overall status: {updated_fields['testRunStatus']}")
 
-        if updated_fields["testRunSteps"][index]["status"] != result["status"]:
-            raise RuntimeError(f"Update verification failed for {run_id}")
+    if statuses == {"INPROGRESS"}:
+        if updated_fields["testRunStatus"] != "INPROGRESS":
+            raise RuntimeError(
+                f"Status verification failed for {run_id}. "
+                f"Expected INPROGRESS, received "
+                f"{updated_fields['testRunStatus']}"
+            )
+    else:
+        for result in execution["steps"]:
+            index = result["step_index"]
+
+            if updated_fields["testRunSteps"][index]["status"] != result["status"]:
+                raise RuntimeError(
+                    f"Update verification failed for {run_id}"
+                )
 
     print(f"Test Run {run_id} updated successfully.")
-    print(f"Overall status: {updated_fields['testRunStatus']}")
 
 print("\nPublishing completed.")

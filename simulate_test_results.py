@@ -4,13 +4,19 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent
 
 # Demo configuration
-START_STATUS = "PASSED"
+START_STATUS = "INPROGRESS"
 
 # Load all exported test runs
 with (BASE_DIR / "test_runs.json").open(
         encoding="utf-8"
 ) as file:
     test_runs = json.load(file)
+
+# Only process test runs requiring execution
+test_runs = [
+    run for run in test_runs
+    if run["fields"]["testRunStatus"] == "NOT_RUN"
+]
 
 test_runs.sort(key=lambda run: run["id"])
 
@@ -35,13 +41,7 @@ for index, run in enumerate(test_runs):
 
     fields = run["fields"]
 
-    if index % 2 == 0:
-        status = start_status
-    else:
-        status = (
-            "FAILED" if start_status == "PASSED"
-            else "PASSED"
-        )
+    status = start_status
 
     step_results = []
 
